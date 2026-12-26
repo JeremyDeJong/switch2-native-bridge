@@ -138,8 +138,24 @@ static class Installer
         if (drivers)
             Step("Drivers", () =>
             {
+                // HIDMaestro won't remove its drivers while another program uses them. Offer a retry
+                // here, because this app is gone once the uninstall finishes.
                 var report = HIDMaestro.HMUninstall.Run();
                 Log.Info($"HIDMaestro removal: {report.Status}.");
+                while (report.Status == HIDMaestro.HMUninstallStatus.Blocked)
+                {
+                    var programs = DescribePrograms(report.RunningPrograms.Select(p => (p.ProcessId, p.ImagePath)));
+                    Log.Warn($"HIDMaestro removal is blocked by {programs}.");
+                    if (System.Windows.MessageBox.Show(
+                            $"The HIDMaestro drivers can't be fully removed while another program is using them:\n\n{programs}\n\nClose it, then choose OK to try again. Choose Cancel to leave the drivers on this PC.",
+                            title, System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.OK)
+                    {
+                        problems.Add($"Drivers: not fully removed, because another program is using them ({programs}). To remove them later, close it and run HIDMaestroUninstall.exe from HIDMaestro's GitHub releases.");
+                        break;
+                    }
+                    report = HIDMaestro.HMUninstall.Run();
+                    Log.Info($"HIDMaestro removal: {report.Status}.");
+                }
                 if (report.Status == HIDMaestro.HMUninstallStatus.Failed) problems.Add("Drivers: HIDMaestro reported a failure. Its uninstaller may finish the job.");
             });
         Step("Start Menu entry", () => File.Delete(ShortcutPath));
@@ -159,6 +175,15 @@ static class Installer
                 : "Finished, but some steps didn't complete:\n\n" + string.Join("\n", problems),
             title, System.Windows.MessageBoxButton.OK, problems.Count == 0 ? System.Windows.MessageBoxImage.Information : System.Windows.MessageBoxImage.Warning);
         return problems.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>Names the programs blocking a driver removal. HIDMaestro can't always read a
+    /// program's path, and gives process ID 0 when it can't tell which process it is.</summary>
+    internal static string DescribePrograms(IEnumerable<(int ProcessId, string? ImagePath)> programs)
+    {
+        var names = programs.Select(p => !string.IsNullOrEmpty(p.ImagePath) ? Path.GetFileName(p.ImagePath)
+            : p.ProcessId != 0 ? $"process {p.ProcessId}" : "an unidentified program").Distinct().ToArray();
+        return names.Length == 0 ? "an unidentified program" : string.Join(", ", names);
     }
 
     public static void WaitForExit(int pid)

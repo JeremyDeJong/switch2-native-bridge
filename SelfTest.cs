@@ -203,6 +203,8 @@ static class SelfTest
         Check(Installer.Decide(@"C:\Apps\Switch2Bridge\Switch2Bridge-v0.7.0.exe", folder, v, []) is (Installer.Choice.RunHere, null), "the installed copy runs in place");
         Check(Installer.Decide(@"C:\Downloads\Switch2Bridge-v0.7.0.exe", folder, v, [@"C:\Apps\Switch2Bridge\Switch2Bridge-v0.8.0.exe"]) is (Installer.Choice.UseInstalled, @"C:\Apps\Switch2Bridge\Switch2Bridge-v0.8.0.exe"), "an older download starts the newer installed copy");
         Check(Installer.Decide(@"C:\Program Files\dotnet\dotnet.exe", folder, v, []) is (Installer.Choice.RunHere, null), "a run through the dotnet host stays put");
+        Check(Installer.DescribePrograms([(4528, @"C:\Program Files\PadForge\PadForge.exe"), (12, null), (0, null)]) == "PadForge.exe, process 12, an unidentified program",
+            "programs blocking the driver removal are named, with or without a path");
 
         // Fixed players: a controller keeps its number; others avoid numbers that are spoken for.
         Check(Bridge.ChoosePlayer(3, new HashSet<int> { 1 }, new HashSet<int>()) == 3, "a controller gets its remembered player");
